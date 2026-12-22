@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "francisco": {
+      "command": "python",
+      "args": ["-m", "francisco.server"],
+      "env": {
+        "PYTHONPATH": ".",
+        "PCE_DYNAMIC_SKILLS_DIR": "./skills/dinamicas"
+      }
+    }
+  }
+}

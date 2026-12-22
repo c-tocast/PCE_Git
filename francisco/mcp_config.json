@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "francisco": {
+      "command": "python",
+      "args": [
+        "-m",
+        "francisco.server"
+      ],
+      "env": {
+        "PYTHONPATH": ".",
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
+}
