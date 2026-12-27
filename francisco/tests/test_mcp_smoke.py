@@ -45,3 +45,28 @@ def test_verificar_reglas_registered_in_server_module():
 
     names = {fn.__name__ for fn, _ in server.LOGIC_TOOLS}
     assert "verificar_reglas" in names
+
+
+async def test_iff_chains_over_stdio_finish_within_time_limit():
+    atoms = "abcdefghijklmnopqrst"
+    params = StdioServerParameters(command=sys.executable, args=["-m", "francisco.server"], cwd=str(ROOT))
+    async with (
+        stdio_client(params) as (read, write),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        r = await session.call_tool(
+            "consistencia", {"formulas": [" <-> ".join(atoms[:12])]}, read_timeout_seconds=10
+        )
+        assert not r.is_error
+        data = json.loads(r.content[0].text)
+        assert data["consistente"] is True and len(data["modelo"]) == 12
+        assert list(data["modelo"].values()).count(False) % 2 == 0
+        r = await session.call_tool(
+            "verificar_reglas",
+            {"reglas": [{"condicion": "a", "efecto": " <-> ".join(atoms), "texto": "Cadena"}]},
+            read_timeout_seconds=10,
+        )
+        assert not r.is_error
+        data = json.loads(r.content[0].text)
+        assert data["consistente"] is True and len(data["modelo"]) == 20
