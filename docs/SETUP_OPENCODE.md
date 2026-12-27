@@ -1,6 +1,6 @@
 # Configuración de PCE + Francisco en OpenCode
 
-Esta guía describe cómo configurar **OpenCode** para usar el servidor MCP **`francisco`**, la skill **`pce-logica`** y el agente **`pce`**.
+Esta guía describe cómo configurar **OpenCode** para usar el servidor MCP **`Francisco-el-matematico`**, la skill **`pce-logica`** y el agente **`pce`**.
 
 ## 1. Preparar el entorno Python
 
@@ -30,10 +30,10 @@ Copy-Item configs/opencode.json opencode.json
 
 La plantilla configura:
 - **`instructions`**: carga `.claude/skills/pce-logica/SKILL.md` como contexto base.
-- **`mcp.francisco`**: registra el servidor stdio local (`python -m francisco.server`) con `PYTHONPATH=.` y `PCE_DYNAMIC_SKILLS_DIR=./skills/dinamicas`.
+- **`mcp.Francisco-el-matematico`**: registra el servidor stdio local (`python -m francisco.server`) con `PYTHONPATH=.` y `PCE_DYNAMIC_SKILLS_DIR=./skills/dinamicas`.
 - **`agent.pce`**: define el agente primario `pce` usando `{file:.claude/agents/pce.md}` y deshabilita `bash`, `webfetch` y `task` para mantener el aislamiento de PCE.
 
-> **Sugerencia:** si ejecutas OpenCode fuera de un entorno virtual activado, reemplaza `"python"` en `mcp.francisco.command` por `".venv/Scripts/python.exe"` (Windows) o `".venv/bin/python"` (Linux/macOS).
+> **Sugerencia:** si ejecutas OpenCode fuera de un entorno virtual activado, reemplaza `"python"` en `mcp.Francisco-el-matematico.command` por `".venv/Scripts/python.exe"` (Windows) o `".venv/bin/python"` (Linux/macOS).
 
 ## 3. Guardrails en OpenCode
 

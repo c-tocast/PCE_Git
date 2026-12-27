@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "francisco": {
+    "Francisco-el-matematico": {
       "command": "python",
       "args": ["-m", "francisco.server"],
       "env": {

@@ -154,7 +154,7 @@ _FULL_WRITE_KEYS = ("content", "text")
 _OLD_TEXT_KEYS = ("oldString", "old_str", "oldText", "Target", "old_string")
 _NEW_TEXT_KEYS = ("newString", "new_str", "newText", "Replacement", "replacement", "new_string", "code")
 _PATCH_INPUT_KEYS = ("patch", "input", "diff")
-_FRANCISCO_TOOL_RE = re.compile(r"^(?:mcp[-_/:.]+)?francisco[-_/:.]+([a-z0-9_]+)$")
+_FRANCISCO_TOOL_RE = re.compile(r"^(?:mcp[-_/:.]+)?francisco-el-matematico[-_/:.]+([a-z0-9_]+)$")
 
 _PROMPT_OPEN_RE = re.compile(r"<prompt(?:\s[^>]*)?>", re.IGNORECASE)
 _XML_DOC_START_RE = re.compile(r"\s*(?:```xml[ \t]*\r?\n\s*)?<prompt\b", re.IGNORECASE)
