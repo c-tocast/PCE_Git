@@ -10,10 +10,6 @@ import itertools
 import re
 from typing import Any
 
-from sympy import Symbol
-from sympy.logic.boolalg import And, Equivalent, Implies, Not, Or
-from sympy.logic.inference import satisfiable
-
 MAX_CHARS = 500
 MAX_ATOMS = 12
 MAX_TABLE_ATOMS = 6
@@ -179,14 +175,43 @@ def to_text(node: Node, parent: int = 0) -> str:
     return f"({s})" if prec < parent else s
 
 
-def to_sympy(node: Node) -> Any:
+# Tabla de verdad comprimida: con n atomos ordenados, cada formula es un entero de 2^n bits.
+# El bit i es su valor en la asignacion i, donde el atomo k vale (i >> k) & 1.
+def _atom_masks(atoms: list[str]) -> tuple[dict[str, int], int]:
+    """Tabla de cada atomo y la tabla "todo verdadero"."""
+    size = 1 << len(atoms)
+    masks: dict[str, int] = {}
+    for k, name in enumerate(atoms):
+        width = 2 << k
+        mask = ((1 << (1 << k)) - 1) << (1 << k)
+        while width < size:  # duplicar el patron hasta cubrir las 2^n asignaciones
+            mask |= mask << width
+            width *= 2
+        masks[name] = mask
+    return masks, (1 << size) - 1
+
+
+def _table(node: Node, masks: dict[str, int], full: int) -> int:
     kind = node[0]
     if kind == "atom":
-        return Symbol(node[1])
+        return masks[node[1]]
     if kind == "not":
-        return Not(to_sympy(node[1]))
-    a, b = to_sympy(node[1]), to_sympy(node[2])
-    return {"and": And, "or": Or, "imp": Implies, "iff": Equivalent}[kind](a, b)
+        return full ^ _table(node[1], masks, full)
+    a, b = _table(node[1], masks, full), _table(node[2], masks, full)
+    if kind == "and":
+        return a & b
+    if kind == "or":
+        return a | b
+    if kind == "imp":
+        return (full ^ a) | b
+    return full ^ a ^ b
+
+
+def _conj(tables: list[int], full: int) -> int:
+    """Conjuncion de tablas; la vacia es "todo verdadero" (nunca insatisfacible)."""
+    for t in tables:
+        full &= t
+    return full
 
 
 def evaluate(node: Node, env: dict[str, bool]) -> bool:
@@ -235,14 +260,10 @@ def _check_atoms(nodes: list[Node], limit: int = MAX_ATOMS) -> list[str]:
     return sorted(acc)
 
 
-def _model(sat: Any, atoms: list[str]) -> dict[str, bool]:
-    """Modelo completo (atomos libres = False) a partir del resultado de satisfiable."""
-    model = {a: False for a in atoms}
-    if isinstance(sat, dict):
-        for sym, val in sat.items():
-            if str(sym) in model:
-                model[str(sym)] = bool(val)
-    return model
+def _model(table: int, atoms: list[str]) -> dict[str, bool]:
+    """Modelo completo: la primera asignacion que satisface la tabla (distinta de 0)."""
+    i = (table & -table).bit_length() - 1
+    return {a: bool((i >> k) & 1) for k, a in enumerate(atoms)}
 
 
 # ----------------------------------------------------------------------------
@@ -307,25 +328,23 @@ def validez_proposicional(premisas: list[str], conclusion: str) -> dict:
     prem = _parse_many(premisas, "premisas")
     (concl,) = _parse_many([conclusion], "conclusion")
     atoms = _check_atoms(prem + [concl])
-    expr = And(*[to_sympy(p) for p in prem], Not(to_sympy(concl)))
-    sat = satisfiable(expr)
+    masks, full = _atom_masks(atoms)
+    sat = _conj([_table(p, masks, full) for p in prem], full) & (full ^ _table(concl, masks, full))
     forma = ", ".join(to_text(p) for p in prem) + (" " if prem else "") + "|- " + to_text(concl)
     nombre = detect_form(prem, concl)
-    if sat is False:
+    if not sat:
         return {"valido": True, "contraejemplo": None, "forma": forma, "nombre_forma": nombre}
     model = _model(sat, atoms)
     return {"valido": False, "contraejemplo": model, "forma": forma, "nombre_forma": nombre}
 
 
-def _deletion_mus(syms: list[Any], extra: tuple[Any, ...] = ()) -> list[int]:
-    """MUS por eliminacion: indices minimos de ``syms`` cuya conjuncion (con ``extra``) es insatisfacible."""
-    core = list(range(len(syms)))
+def _deletion_mus(tables: list[int], full: int, extra: int | None = None) -> list[int]:
+    """MUS por eliminacion: indices minimos de ``tables`` cuya conjuncion (con ``extra``) es insatisfacible."""
+    core = list(range(len(tables)))
+    start = full if extra is None else extra
     for idx in list(core):
         trial = [i for i in core if i != idx]
-        exprs = [syms[i] for i in trial]
-        if extra:
-            exprs.extend(extra)
-        if exprs and satisfiable(And(*exprs)) is False:
+        if not _conj([tables[i] for i in trial], start):
             core = trial
     return sorted(core)
 
@@ -333,11 +352,12 @@ def _deletion_mus(syms: list[Any], extra: tuple[Any, ...] = ()) -> list[int]:
 def consistencia(formulas: list[str]) -> dict:
     nodes = _parse_many(formulas, "formulas")
     atoms = _check_atoms(nodes)
-    syms = [to_sympy(n) for n in nodes]
-    sat = satisfiable(And(*syms)) if syms else {}
-    if sat is not False:
+    masks, full = _atom_masks(atoms)
+    tables = [_table(n, masks, full) for n in nodes]
+    sat = _conj(tables, full)
+    if sat:
         return {"consistente": True, "modelo": _model(sat, atoms), "nucleo_inconsistente": None}
-    return {"consistente": False, "modelo": None, "nucleo_inconsistente": _deletion_mus(syms)}
+    return {"consistente": False, "modelo": None, "nucleo_inconsistente": _deletion_mus(tables, full)}
 
 
 def _parse_rule_entry(idx: int, raw: Any) -> tuple[str, str, str]:
@@ -409,25 +429,29 @@ def verificar_reglas(reglas: list[dict], supuestos: list[str] | None = None) -> 
 
     atoms = _check_atoms(all_nodes, limit=MAX_RULE_ATOMS)
 
-    cond_sym: list[Any | None] = []
-    rule_sym: list[Any] = []
+    masks, full = _atom_masks(atoms)
+    cond_tab: list[int | None] = []
+    rule_tab: list[int] = []
     for cn, en in zip(cond_nodes, eff_nodes):
+        et = _table(en, masks, full)
         if cn is not None:
-            cond_sym.append(to_sympy(cn))
-            rule_sym.append(to_sympy(("imp", cn, en)))
+            ct = _table(cn, masks, full)
+            cond_tab.append(ct)
+            rule_tab.append((full ^ ct) | et)
         else:
-            cond_sym.append(None)
-            rule_sym.append(to_sympy(en))
-    sup_sym = [to_sympy(sn) for sn in sup_nodes]
-    base_all = [*rule_sym, *sup_sym]
+            cond_tab.append(None)
+            rule_tab.append(et)
+    sup_tab = [_table(sn, masks, full) for sn in sup_nodes]
+    base_all = [*rule_tab, *sup_tab]
+    base = _conj(base_all, full)
+    sup = _conj(sup_tab, full)
 
     # Check 1: consistencia base del conjunto completo (reglas + supuestos)
-    sat = satisfiable(And(*base_all)) if base_all else {}
-    if sat is False:
+    if not base:
         return {
             "consistente": False,
             "consistente_base": False,
-            "nucleo_inconsistente": _deletion_mus(base_all),
+            "nucleo_inconsistente": _deletion_mus(base_all, full),
             "conflictos_solapamiento": [],
             "reglas_inactivables": [],
             "modelo": None,
@@ -436,26 +460,27 @@ def verificar_reglas(reglas: list[dict], supuestos: list[str] | None = None) -> 
     # Check 2: reglas condicionales que nunca pueden activarse
     inactivables: list[dict[str, Any]] = []
     inactivables_idx: set[int] = set()
-    for i, cs in enumerate(cond_sym):
-        if cs is not None and satisfiable(And(*base_all, cs)) is False:
+    for i, ct in enumerate(cond_tab):
+        if ct is not None and not base & ct:
             inactivables.append({"regla": i, "condicion": cond_txt[i], "texto": texto_list[i]})
             inactivables_idx.add(i)
 
     # Check 3: solapamiento de condiciones activables cuya conjuncion contradice reglas/supuestos
     conflictos: list[dict[str, Any]] = []
-    n_rules = len(cond_sym)
+    n_rules = len(cond_tab)
     for i in range(n_rules):
-        if cond_sym[i] is None or i in inactivables_idx:
+        if cond_tab[i] is None or i in inactivables_idx:
             continue
         for j in range(i + 1, n_rules):
             if len(conflictos) >= MAX_OVERLAP_CONFLICTS:
                 break
-            if cond_sym[j] is None or j in inactivables_idx:
+            if cond_tab[j] is None or j in inactivables_idx:
                 continue
-            if satisfiable(And(*sup_sym, cond_sym[i], cond_sym[j])) is False:
+            both = cond_tab[i] & cond_tab[j]
+            if not sup & both:
                 continue
-            if satisfiable(And(*base_all, cond_sym[i], cond_sym[j])) is False:
-                core_ij = _deletion_mus(base_all, (cond_sym[i], cond_sym[j]))
+            if not base & both:
+                core_ij = _deletion_mus(base_all, full, both)
                 conflictos.append({
                     "reglas": [i, j],
                     "escenario": f"({cond_txt[i]}) & ({cond_txt[j]})",
@@ -471,7 +496,7 @@ def verificar_reglas(reglas: list[dict], supuestos: list[str] | None = None) -> 
         "nucleo_inconsistente": None,
         "conflictos_solapamiento": conflictos,
         "reglas_inactivables": inactivables,
-        "modelo": _model(sat, atoms),
+        "modelo": _model(base, atoms),
     }
 
 
@@ -500,7 +525,8 @@ def equivalencia(a: str, b: str) -> dict:
     _check_total_chars([a, b])
     na, nb = parse(a), parse(b)
     atoms = _check_atoms([na, nb])
-    sat = satisfiable(Not(Equivalent(to_sympy(na), to_sympy(nb))))
-    if sat is False:
+    masks, full = _atom_masks(atoms)
+    sat = _table(na, masks, full) ^ _table(nb, masks, full)
+    if not sat:
         return {"equivalentes": True, "contraejemplo": None}
     return {"equivalentes": False, "contraejemplo": _model(sat, atoms)}

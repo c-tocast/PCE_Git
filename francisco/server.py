@@ -49,8 +49,8 @@ CALC_DESCRIPCIONES = {
     "regla_reinversion": "Neto semanal -> base = min(max(neto,0), umbral) y reinversion = max(neto-umbral, 0).",
 }
 
-mcp = MCPServer("francisco", instructions=(
-    "Francisco: herramientas deterministas (sin LLM) para calculo, logica proposicional "
+mcp = MCPServer("Francisco-el-matematico", instructions=(
+    "Francisco-el-matematico: herramientas deterministas (sin LLM) para calculo, logica proposicional "
     "(validez, consistencia, verificacion de reglas, tablas de verdad, equivalencia), silogismos categoricos y busqueda "
     "de skills dinamicas. Formulas: atomos [a-z][a-z0-9_]*, ~ & | -> <-> y parentesis."
 ))

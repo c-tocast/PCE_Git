@@ -4,7 +4,7 @@
     ".claude/skills/pce-logica/SKILL.md"
   ],
   "mcp": {
-    "francisco": {
+    "Francisco-el-matematico": {
       "type": "local",
       "command": ["python", "-m", "francisco.server"],
       "environment": {
@@ -16,7 +16,7 @@
   },
   "agent": {
     "pce": {
-      "description": "Prompt Checker Engineer (PCE): analiza INPUT.md, valida lógica y cálculos con el MCP francisco, pregunta aclaraciones en QUESTIONS.md y compila el prompt auditado en FINALS.md.",
+      "description": "Prompt Checker Engineer (PCE): analiza INPUT.md, valida lógica y cálculos con el MCP Francisco-el-matematico, pregunta aclaraciones en QUESTIONS.md y compila el prompt auditado en FINALS.md.",
       "mode": "primary",
       "prompt": "{file:.claude/agents/pce.md}",
       "tools": {
